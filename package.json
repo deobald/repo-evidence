@@ -1,0 +1,30 @@
+{
+  "name": "repo-evidence",
+  "version": "0.1.0",
+  "description": "Run checks across repositories and compare evidence snapshots",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "repo-evidence": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "PUBLISHING.md"
+  ],
+  "scripts": {
+    "lint": "biome lint src test.mjs",
+    "format": "biome format --write src test.mjs",
+    "check": "biome check --error-on-warnings src test.mjs && tsc --noEmit && npm test",
+    "test": "node --test test.mjs",
+    "build": "tsc",
+    "prepack": "npm run check && npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^24",
+    "typescript": "~5.9.3"
+  }
+}
