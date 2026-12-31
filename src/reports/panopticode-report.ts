@@ -66,12 +66,13 @@ function countFindings(document: PanopticodeDocument) {
 }
 
 function peakComplexity(files: SourceFile[]) {
-  const complexities = files
-    .flatMap((file) => file.units ?? [])
-    .map((unit) => unit.complexity)
-    .filter((complexity): complexity is number => Number.isFinite(complexity));
-  if (!complexities.length) return undefined;
-  return complexities.reduce((peak, complexity) => Math.max(peak, complexity), 0);
+  let peak: number | undefined;
+  for (const file of files) {
+    for (const { complexity } of file.units ?? []) {
+      if (typeof complexity === "number" && Number.isFinite(complexity)) peak = Math.max(peak ?? 0, complexity);
+    }
+  }
+  return peak;
 }
 
 /** A file without a findings list was not analyzed, which is different from having no findings. */

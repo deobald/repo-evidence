@@ -10,62 +10,57 @@ import { readReport } from "./reports/report-format.ts";
 /** Files a check leaves in the run directory, named relative to it. */
 type RunFiles = { log?: string; artifact?: string };
 
-/**
- * Runs checks into one fresh run directory. A check's own failure is recorded in its result rather than thrown,
- * so that one broken check never hides the evidence of the others.
- */
-export class CheckRunner {
-  private readonly configurationDirectory: string;
+/** One execution owns the paths of its outputs, including any left behind on failure. */
+export class CheckExecution {
+  private readonly check: CheckDefinition;
+  private readonly directory: string;
   private readonly runDirectory: string;
+  private readonly files: RunFiles = {};
 
-  constructor(configurationDirectory: string, runDirectory: string) {
-    this.configurationDirectory = configurationDirectory;
+  constructor(check: CheckDefinition, configurationDirectory: string, runDirectory: string) {
+    this.check = check;
+    this.directory = resolve(configurationDirectory, check.workingDirectory);
     this.runDirectory = runDirectory;
   }
 
-  run(check: CheckDefinition, prior?: CheckResult): CheckResult {
-    const directory = resolve(this.configurationDirectory, check.workingDirectory);
-    const identity = {
-      id: check.id,
-      product: check.product,
-      version: check.version,
-      scope: check.scope.value,
-      ...inspectCheckout(directory),
-    };
-    // Filled in as each file is written, so that a failed check still links to whatever it left behind.
-    const files: RunFiles = {};
+  run(prior?: CheckResult): CheckResult {
+    const { id, product, version, scope } = this.check;
+    const identity = { id, product, version, scope: scope.value, ...inspectCheckout(this.directory) };
     try {
-      const result: CheckResult = { ...identity, ...this.collectEvidence(check, directory, files), ...files };
-      // A timed-out check measured nothing, so it carries no comparison at all.
+      const evidence = this.collectEvidence();
+      const result: CheckResult = { ...identity, ...evidence, ...this.files };
       if (result.status === "timeout") return result;
       return { ...result, ...compareWithBaseline(result, prior) };
     } catch (error) {
-      return { ...identity, status: "failed", metrics: {}, ...files, detail: (error as Error).message };
+      return { ...identity, status: "failed", metrics: {}, ...this.files, detail: (error as Error).message };
     }
   }
 
-  private collectEvidence(check: CheckDefinition, directory: string, files: RunFiles) {
-    const reportPath = this.reportPathFor(check, directory);
-    const command = check.commandIn(this.runDirectory);
-    if (command) {
-      files.log = `${check.id}.log`;
-      const outcome = runCheckCommand({
-        argv: command,
-        directory,
-        logPath: join(this.runDirectory, files.log),
-        reportPath,
-        timeoutMs: check.timeoutMs,
-      });
-      if (outcome === "timeout") return { status: "timeout" as const, metrics: {} };
-    }
+  private collectEvidence() {
+    const report = this.check.reportPathIn(this.runDirectory);
+    const reportPath = report === undefined ? undefined : resolve(this.directory, report);
+    const command = this.check.commandIn(this.runDirectory);
+    if (command && this.execute(command, reportPath) === "timeout") return { status: "timeout" as const, metrics: {} };
     if (!reportPath) return { status: "passed" as const, metrics: {} };
-    return this.importReport(check, reportPath, files);
+    return this.importReport(reportPath);
   }
 
-  private importReport(check: CheckDefinition, reportPath: string, files: RunFiles) {
+  private execute(argv: string[], reportPath?: string) {
+    this.files.log = `${this.check.id}.log`;
+    return runCheckCommand({
+      argv,
+      directory: this.directory,
+      logPath: join(this.runDirectory, this.files.log),
+      reportPath,
+      timeoutMs: this.check.timeoutMs,
+    });
+  }
+
+  private importReport(reportPath: string) {
+    const check = this.check;
     if (!statSync(reportPath).isFile()) throw Error("Missing report");
-    files.artifact = `${check.id}.report`;
-    const copy = join(this.runDirectory, files.artifact);
+    this.files.artifact = `${check.id}.report`;
+    const copy = join(this.runDirectory, this.files.artifact);
     // A command may already have written its report straight into the run directory under this name.
     if (reportPath !== copy) copyFileSync(reportPath, copy, constants.COPYFILE_EXCL);
     const evidence = readReport(check.formatFor(reportPath), readFileSync(copy, "utf8"), check.scope);
@@ -76,10 +71,5 @@ export class CheckRunner {
       metrics: evidence.metrics,
       detail: evidence.incompleteReason,
     };
-  }
-
-  private reportPathFor(check: CheckDefinition, directory: string) {
-    const report = check.reportPathIn(this.runDirectory);
-    return report === undefined ? undefined : resolve(directory, report);
   }
 }

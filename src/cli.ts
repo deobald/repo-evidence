@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { CheckRunner } from "./check-runner.ts";
+import { CheckExecution } from "./check-runner.ts";
 import { loadEvidenceInputs } from "./evidence-inputs.ts";
 import { renderSummary } from "./summary.ts";
 
@@ -49,8 +49,10 @@ function main() {
   const runDirectory = resolve(values.out);
   createRunDirectory(runDirectory);
 
-  const runner = new CheckRunner(dirname(configurationPath), runDirectory);
-  const results = selected.map((check) => runner.run(check, baseline.resultFor(check.id)));
+  const results = selected.map((check) => {
+    const execution = new CheckExecution(check, dirname(configurationPath), runDirectory);
+    return execution.run(baseline.resultFor(check.id));
+  });
 
   const snapshot = {
     generatedAt: new Date().toISOString(),

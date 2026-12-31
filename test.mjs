@@ -177,3 +177,20 @@ test("imports a query review and keeps incomplete analysis visible", async (t) =
   assert.equal(result.status, "partial");
   assert.deepEqual(result.metrics, { queries: 1, findings: 0, gaps: 1 });
 });
+
+test("a failed report import retains its own files without leaking them to the next check", async (t) => {
+  const { write, read, run } = fixture(t);
+  write("bad.json", "invalid");
+  write("config.json", {
+    checks: [
+      { id: "broken", report: "bad.json" },
+      { id: "next", command: [process.execPath, "-v"] },
+    ],
+  });
+  await assert.rejects(run("run", "--config", "config.json", "--out", "out"));
+  const [broken, next] = JSON.parse(read("out/run.json")).checks;
+  assert.equal(broken.status, "failed");
+  assert.equal(read(`out/${broken.artifact}`), "invalid");
+  assert.equal(next.artifact, undefined);
+  assert.equal(next.log, "next.log");
+});

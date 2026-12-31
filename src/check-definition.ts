@@ -20,10 +20,23 @@ const RUN_DIRECTORY_PLACEHOLDER = "{out}";
 
 /** A validated check: a command to run, a report to import, or a command that refreshes a report. */
 export class CheckDefinition {
+  readonly id: string;
+  readonly product: string;
+  readonly version?: string;
+  readonly workingDirectory: string;
+  readonly timeoutMs: number;
+  readonly scope: ComparisonScope;
   private readonly configuration: CheckConfiguration;
 
   private constructor(configuration: CheckConfiguration) {
     this.configuration = configuration;
+    this.id = configuration.id;
+    this.product = configuration.product ?? DEFAULT_PRODUCT;
+    this.version = configuration.version;
+    this.workingDirectory = configuration.cwd ?? ".";
+    this.timeoutMs = configuration.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    // Fingerprint the original configuration before defaults to preserve existing baselines.
+    this.scope = ComparisonScope.ofConfiguration(configuration);
   }
 
   /** Validates every entry and rejects duplicate IDs, so that results and issues map onto exactly one check. */
@@ -46,31 +59,6 @@ export class CheckDefinition {
     if (entry.format !== undefined && !isReportFormatName(entry.format))
       throw Error(`Unsupported format ${entry.format}`);
     return new CheckDefinition(entry);
-  }
-
-  get id() {
-    return this.configuration.id;
-  }
-
-  get product() {
-    return this.configuration.product ?? DEFAULT_PRODUCT;
-  }
-
-  get version() {
-    return this.configuration.version;
-  }
-
-  get workingDirectory() {
-    return this.configuration.cwd ?? ".";
-  }
-
-  get timeoutMs() {
-    return this.configuration.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  }
-
-  /** The whole configuration entry contributes to the scope, so editing a check suppresses comparison. */
-  get scope() {
-    return ComparisonScope.ofConfiguration(this.configuration);
   }
 
   commandIn(runDirectory: string) {
