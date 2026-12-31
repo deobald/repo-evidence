@@ -126,12 +126,40 @@ test("prints the package version", async (t) => {
   assert.equal((await run("--version")).stdout.trim(), version);
 });
 
-import { compare } from "./src/comparison.ts";
+import { compareWithBaseline } from "./src/baseline-comparison.ts";
+import { ComparisonScope } from "./src/comparison-scope.ts";
+import { suggestedIssueAction } from "./src/issues.ts";
 
 test("partial coverage suppresses deltas", () => {
   const current = { status: "partial", metrics: { rows: 0 }, scope: "same" };
-  compare(current, { ...current, status: "passed" });
-  assert.equal(current.conclusion, "Comparison unavailable");
+  assert.deepEqual(compareWithBaseline(current, { ...current, status: "passed" }), {
+    conclusion: "Comparison unavailable",
+  });
+});
+
+test("deltas cover only metrics present in both runs", () => {
+  const prior = { status: "passed", metrics: { rows: 3 }, scope: "same" };
+  const current = { ...prior, metrics: { rows: 5, added: 1 } };
+  assert.deepEqual(compareWithBaseline(current, prior), { delta: { rows: 2 } });
+});
+
+test("without a baseline there is nothing to conclude", () => {
+  assert.deepEqual(compareWithBaseline({ status: "passed", metrics: {}, scope: "x" }), {});
+});
+
+test("scopes stay stable for persisted baselines", () => {
+  const scope = ComparisonScope.ofConfiguration({ id: "a" });
+  assert.equal(scope.value, "8489a5deb454a360345c7868bca8672de92b446caf3d3b014af6a56e3d549d30");
+  assert.equal(scope.qualifiedBy("mysql").value, `${scope.value}:mysql`);
+  assert.equal(
+    scope.fingerprintedWith([2, null]).value,
+    "e8917019c1088b948576f76e4ee24a12635b5cf0dd9bc2d7186e8d0355ffea0e",
+  );
+});
+
+test("a closed issue on a failing check asks for its closure to be reviewed", () => {
+  const issue = { check: "build", key: "T-1", closed: true };
+  assert.equal(suggestedIssueAction(issue, "failed"), "Review closure and check evidence");
 });
 
 test("imports a query review and keeps incomplete analysis visible", async (t) => {

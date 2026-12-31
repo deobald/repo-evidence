@@ -39,7 +39,7 @@ Use `--issues issues.json` with a snapshot such as `[{"key":"T-1","check":"inven
 
 Choose a fresh output directory. `run.json` records statuses, Git revisions and tracked modifications where available, issue links, metrics and deltas. `summary.md` links to local logs and copied reports. `review.md` omits log links and command failure details for easier sharing. Inspect all artifacts before distribution. The CLI prints the summary and exits 0 on complete runs, 2 for failed, timed out or partial checks, and 1 for CLI or setup errors. A successful scanner can still report findings.
 
-Run `npm ci`, `npm run check` and `npm run build` to develop. Try `node src/cli.ts --help`. Use `--version` to check the installed release. Use a new output directory for every run.
+Run `mise install` for Node 24, then `npm ci`, `npm run check` and `npm run build` to develop. Try `node src/cli.ts --help`. Use `--version` to check the installed release. Use a new output directory for every run.
 
 Use `npm run lint` for diagnostics and `npm run format` to format source and tests. The prepack check verifies formatting, imports, lint, types, and tests.
 
